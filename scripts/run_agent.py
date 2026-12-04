@@ -2,8 +2,14 @@
 
     .venv/Scripts/python scripts/run_agent.py --n 3 --max-usd 0.10
 
-The sample is nested: --n 20 contains the same first 3 questions as --n 3. Test sets and
-the held-out half are refused on purpose.
+The sample is nested: --n 20 contains the same first 3 questions as --n 3.
+
+The held-out half and the sealed test sets run only with --once, on every question, and only
+once per system: a finished run is recorded in logs/once_runs.json and a second is refused.
+--trial K runs the first K of them only to check that nothing crashes: no grading, no scores.
+
+    .venv/Scripts/python scripts/run_agent.py --dataset lveval_test --once --trial 3 --max-usd 0.10
+    .venv/Scripts/python scripts/run_agent.py --dataset lveval_test --once --max-usd 3
 """
 from __future__ import annotations
 
@@ -29,7 +35,46 @@ from arepl.index.bm25 import INDEX_DIR, fingerprint, load_or_build  # noqa: E402
 from arepl.llm import Client, LLMError, RunBudget, RunBudgetExceeded  # noqa: E402
 
 ALLOWED = ("musique_val_tune", "docfinqa_val")
+ONCE = ("musique_val_heldout", "musique_test", "hotpotqa_test", "lveval_test")
+ONCE_LOG = ROOT / "logs" / "once_runs.json"
 SEED = 20261124
+
+
+def once_runs() -> dict:
+    return json.loads(ONCE_LOG.read_text(encoding="utf-8")) if ONCE_LOG.exists() else {}
+
+
+def select(a, qs: list) -> list:
+    """The questions to run, after the checks for the held-out and sealed sets."""
+    if a.dataset not in ONCE:
+        if a.once or a.trial:
+            raise SystemExit("--once and --trial are only for " + ", ".join(ONCE))
+        if a.n is None:
+            raise SystemExit("--n is required")
+        return pick(qs, a.n, a.fresh, a.skip)
+    if not a.once:
+        raise SystemExit(f"{a.dataset} runs only with --once (all questions, one time)")
+    if a.n is not None or a.fresh or a.skip:
+        raise SystemExit("--n, --fresh and --skip do not apply with --once")
+    qs = sorted(qs, key=lambda q: q.id)
+    if a.trial:
+        return qs[:a.trial]
+    done = [s for s in a.systems if f"{a.dataset}/{s}" in once_runs()]
+    if done:
+        raise SystemExit(f"already run once on {a.dataset}: {', '.join(done)} (see {ONCE_LOG.name})")
+    return qs
+
+
+def record_once(dataset: str, system: str, folder: Path, summary: dict) -> None:
+    runs = once_runs()
+    runs[f"{dataset}/{system}"] = {"finished": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                   "log": folder.name, **summary}
+    ONCE_LOG.write_text(json.dumps(runs, indent=1), encoding="utf-8")
+
+
+def once_args(ap) -> None:
+    ap.add_argument("--once", action="store_true", help="the one run on a held-out or sealed set")
+    ap.add_argument("--trial", type=int, default=0, help="with --once: crash check on K questions, not graded")
 
 
 def pick(qs, n: int, fresh: bool, skip: int = 0) -> list:
@@ -63,29 +108,34 @@ def grade(client, q, rec) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", choices=ALLOWED, default="musique_val_tune")
-    ap.add_argument("--n", type=int, required=True)
+    ap.add_argument("--dataset", choices=ALLOWED + ONCE, default="musique_val_tune")
+    ap.add_argument("--n", type=int)
     ap.add_argument("--max-usd", type=float, required=True)
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--skip", type=int, default=0)
     ap.add_argument("--parallel", type=int, default=3)
+    once_args(ap)
     a = ap.parse_args()
+    a.systems = ["agent"]
     cfg = AgentConfig()
     colls, qs = load(a.dataset)
-    qs = pick(qs, a.n, a.fresh, a.skip)
+    qs = select(a, qs)
     folders = {}
     for c in {q.collection for q in qs}:
         load_or_build(c, colls[c])
         folders[c] = INDEX_DIR / c / fingerprint(colls[c])
     by_id = {c: {p.id: p for p in colls[c]} for c in folders}
-    out = ROOT / "logs" / f"agent_{a.dataset}_n{a.n}{'fresh' if a.fresh else ''}{f'_skip{a.skip}' if a.skip else ''}_{time.strftime('%Y%m%d_%H%M%S')}"
+    tag = (f"trial{a.trial}" if a.trial else "once") if a.once else \
+        f"n{a.n}{'fresh' if a.fresh else ''}{f'_skip{a.skip}' if a.skip else ''}"
+    out = ROOT / "logs" / f"agent_{a.dataset}_{tag}_{time.strftime('%Y%m%d_%H%M%S')}"
     client = Client(RunBudget(a.max_usd), out / "calls.jsonl")
 
     def one(q):
         try:
             rec = run_question(client, q, by_id[q.collection], folders[q.collection], cfg)
             rec["hops"] = q.meta.get("hops")
-            rec.update(grade(client, q, rec))
+            if not a.trial:
+                rec.update(grade(client, q, rec))
             return rec
         except RunBudgetExceeded as e:
             return {"id": q.id, "unfinished": str(e)}
@@ -104,6 +154,15 @@ def main() -> int:
             print("UNFINISHED", r)
     if not done:
         return 1
+    if a.trial:      # crash check only: no scores, no answers
+        print(f"trial: finished {len(done)}/{len(recs)}  errors {sum(bool(r['error']) for r in done)}  stopped by "
+              f"{dict(__import__('collections').Counter(r['stop'] for r in done))}  failed code steps "
+              f"{sum(1 for r in done for s in r['steps'] if s.get('code') and not s.get('ok'))}  tokens median "
+              f"{statistics.median(r['tokens'] for r in done):.0f}  spent ${client.budget.spent:.4f}")
+        for r in done:
+            if r["error"]:
+                print("  error:", r["id"], r["error"][:300])
+        return 0 if len(done) == len(recs) and not any(r["error"] for r in done) else 1
     calls = [json.loads(x) for x in (out / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
     calls = [c for c in calls if c["event"] == "call"]
     print(f"finished {len(done)}/{len(recs)}  correct {sum(r['correct'] for r in done)}  "
@@ -125,6 +184,8 @@ def main() -> int:
     system = sum(c["list_cost"] for c in calls if c["purpose"] != "judge")
     print(f"list cost per question ${system / len(done):.4f}   spent ${client.budget.spent:.4f} of ${a.max_usd}")
     print("saved to", out.relative_to(ROOT))
+    if a.once and len(done) == len(recs):
+        record_once(a.dataset, "agent", out, {"questions": len(done), "correct": sum(r["correct"] for r in done)})
     return 0 if len(done) == len(recs) else 1
 
 

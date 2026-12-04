@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pipeline_check import SYSTEM as MEMORY  # noqa: E402
-from run_agent import ALLOWED, grade, pick  # noqa: E402
+from run_agent import ALLOWED, ONCE, grade, once_args, record_once, select  # noqa: E402
 from arepl.agent.loop import parse_final  # noqa: E402
 from arepl.agent.support import SupportCheck  # noqa: E402
 from arepl.data import load  # noqa: E402
@@ -41,18 +41,22 @@ CITATIONS: IDs of the passages that support it, separated by commas"""
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", choices=ALLOWED, default="musique_val_tune")
-    ap.add_argument("--n", type=int, required=True)
+    ap.add_argument("--dataset", choices=ALLOWED + ONCE, default="musique_val_tune")
+    ap.add_argument("--n", type=int)
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--skip", type=int, default=0)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--max-usd", type=float, required=True)
+    once_args(ap)
     a = ap.parse_args()
+    a.systems = ["memory", "retrieval"]
     colls, qs = load(a.dataset)
-    qs = pick(qs, a.n, a.fresh, a.skip)  # the same sample as run_agent.py
+    qs = select(a, qs)  # the same sample as run_agent.py
     index = {c: load_or_build(c, colls[c])[0] for c in {q.collection for q in qs}}
     by_id = {c: {p.id: p for p in colls[c]} for c in index}
-    out = ROOT / "logs" / f"simple_{a.dataset}_n{a.n}{'fresh' if a.fresh else ''}{f'_skip{a.skip}' if a.skip else ''}_{time.strftime('%Y%m%d_%H%M%S')}"
+    tag = (f"trial{a.trial}" if a.trial else "once") if a.once else \
+        f"n{a.n}{'fresh' if a.fresh else ''}{f'_skip{a.skip}' if a.skip else ''}"
+    out = ROOT / "logs" / f"simple_{a.dataset}_{tag}_{time.strftime('%Y%m%d_%H%M%S')}"
     client = Client(RunBudget(a.max_usd), out / "calls.jsonl")
 
     def ask(q, system, user, purpose):
@@ -78,6 +82,8 @@ def main() -> int:
             r, answer, cited, shown = (memory if system == "memory" else retrieval)(q)
             rec.update(answer=answer, citations=cited, shown=shown, tokens=r.tokens, list_cost=r.list_cost,
                        finish_reason=r.finish_reason, supported=False, support_checks=[])
+            if a.trial:
+                return rec
             if system == "retrieval" and answer and cited and not is_dont_know(answer):
                 check = SupportCheck(client, q.question, q.id, by_id[q.collection], QuestionBudget())
                 rec.update(supported=check(answer, cited) is None and check.log[0]["supported"] is True,
@@ -93,6 +99,12 @@ def main() -> int:
     with ThreadPoolExecutor(3) as pool:
         recs = list(pool.map(one, [(s, q) for s in ("memory", "retrieval") for q in qs]))
     (out / "results.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in recs), encoding="utf-8")
+    errors = [r for r in recs if "error" in r]
+    if a.trial:      # crash check only: no scores, no answers
+        print(f"trial: finished {len(recs) - len(errors)}/{len(recs)}  spent ${client.budget.spent:.4f}")
+        for r in errors:
+            print("  error:", r["system"], r["id"], r["error"][:300])
+        return 1 if errors else 0
     for s in ("memory", "retrieval"):
         rs = [r for r in recs if r["system"] == s and "error" not in r]
         print(f"{s}: finished {len(rs)}/{len(qs)}  correct {sum(r['correct'] for r in rs)}  correct and supported "
@@ -103,9 +115,12 @@ def main() -> int:
         if s == "retrieval":
             print(f"  all gold shown {sum(r['gold_shown'] == r['gold_total'] for r in rs)}  citation recall "
                   f"{statistics.mean(r['citation_recall'] for r in rs):.2f} precision {statistics.mean(r['citation_precision'] for r in rs):.2f}")
-    errors = [r for r in recs if "error" in r]
     for r in errors:
         print("ERROR", r)
+    if a.once and not errors:
+        for s in ("memory", "retrieval"):
+            rs = [r for r in recs if r["system"] == s]
+            record_once(a.dataset, s, out, {"questions": len(rs), "correct": sum(r["correct"] for r in rs)})
     print(f"spent ${client.budget.spent:.4f}; saved to {out.relative_to(ROOT)}")
     return 1 if errors else 0
 
