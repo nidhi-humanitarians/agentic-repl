@@ -1,4 +1,6 @@
-openai>=1.0.0
-requests>=2.31.0
-pydantic>=2.0.0
-python-dotenv>=1.0.0
+ijson==3.6.0
+pyarrow==26.0.1
+pytest==9.2.0
+bm25s==0.3.16
+numpy==2.5.5
+PyStemmer==3.1.0
