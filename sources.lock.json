@@ -7,6 +7,10 @@
     "bytes": 496285887,
     "sha256": "f8b69c455c6772320caf42544eaf802fbabdc716fecd12c938356fbe0635deb9"
   },
+  "kensho/DocFinQA@64ebaff62f692495bcc182f45cf9a9606251b19b/test.json": {
+    "bytes": 581393499,
+    "sha256": "0ebf95ccc719e72f45333e256928c90e8fa7a9a81f226dcb38ad7b3a48a3ff42"
+  },
   "osunlp/HippoRAG_2@5ec05b38deecc3318bb432c69865959c56058990/hotpotqa.json": {
     "bytes": 8183058,
     "sha256": "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d"

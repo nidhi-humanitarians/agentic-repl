@@ -86,7 +86,8 @@ def built(name):
 
 
 EXPECTED = {"musique_val_tune": 700, "musique_val_heldout": 700, "docfinqa_val": 780,
-            "musique_test": 1000, "hotpotqa_test": 1000, "lveval_test": 124}
+            "musique_test": 1000, "hotpotqa_test": 1000, "lveval_test": 124,
+            "docfinqa_test": 922}
 
 
 @pytest.mark.parametrize("name", VALIDATION + TEST)
@@ -106,7 +107,7 @@ def test_validation_and_test_disjoint():
     if not all(built(n) for n in VALIDATION + TEST):
         pytest.skip("not built")
     result = json.loads((DATA_DIR / "_cross_checks" / "report.json").read_text())
-    assert all(v == 0 for v in result.values())
+    assert all(v == 0 for k, v in result.items() if not k.startswith("note_"))
 
 
 def test_musique_val_separation():

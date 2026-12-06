@@ -112,7 +112,7 @@ def main() -> int:
               f"{statistics.mean(r['tokens'] for r in rs):.0f} median {statistics.median(r['tokens'] for r in rs):.0f}  "
               f"list cost per question ${statistics.mean(r['list_cost'] for r in rs):.5f}  "
               f"cut off {sum(r['finish_reason'] != 'stop' for r in rs)}")
-        if s == "retrieval":
+        if s == "retrieval" and all("citation_recall" in r for r in rs):  # LV-Eval lists no gold passages
             print(f"  all gold shown {sum(r['gold_shown'] == r['gold_total'] for r in rs)}  citation recall "
                   f"{statistics.mean(r['citation_recall'] for r in rs):.2f} precision {statistics.mean(r['citation_precision'] for r in rs):.2f}")
     for r in errors:

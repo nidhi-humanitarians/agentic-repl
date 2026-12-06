@@ -17,13 +17,13 @@ from .sources import ROOT
 DATA_DIR = ROOT / "data"
 
 VALIDATION = ("musique_val_tune", "musique_val_heldout", "docfinqa_val")
-TEST = ("musique_test", "hotpotqa_test", "lveval_test")
+TEST = ("musique_test", "hotpotqa_test", "lveval_test", "docfinqa_test")
 DATASETS = VALIDATION + TEST
 
 # which folder holds the passages for each dataset
 COLLECTION_DIR = {
     "musique_val_tune": "musique_val", "musique_val_heldout": "musique_val",
-    "docfinqa_val": "docfinqa_val",
+    "docfinqa_val": "docfinqa_val", "docfinqa_test": "docfinqa_test",
     "musique_test": "musique_test", "hotpotqa_test": "hotpotqa_test", "lveval_test": "lveval_test",
 }
 

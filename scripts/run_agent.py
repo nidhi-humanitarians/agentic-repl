@@ -35,7 +35,7 @@ from arepl.index.bm25 import INDEX_DIR, fingerprint, load_or_build  # noqa: E402
 from arepl.llm import Client, LLMError, RunBudget, RunBudgetExceeded  # noqa: E402
 
 ALLOWED = ("musique_val_tune", "docfinqa_val")
-ONCE = ("musique_val_heldout", "musique_test", "hotpotqa_test", "lveval_test")
+ONCE = ("musique_val_heldout", "musique_test", "hotpotqa_test", "lveval_test", "docfinqa_test")
 ONCE_LOG = ROOT / "logs" / "once_runs.json"
 SEED = 20261124
 
@@ -114,10 +114,13 @@ def main() -> int:
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--skip", type=int, default=0)
     ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--version", type=int, choices=(1, 2), default=1,
+                    help="2 adds guidance for number questions; 1 is the system behind the sealed results")
     once_args(ap)
     a = ap.parse_args()
-    a.systems = ["agent"]
-    cfg = AgentConfig()
+    name = "agent" if a.version == 1 else f"agent_v{a.version}"
+    a.systems = [name]
+    cfg = AgentConfig(version=a.version)
     colls, qs = load(a.dataset)
     qs = select(a, qs)
     folders = {}
@@ -127,7 +130,7 @@ def main() -> int:
     by_id = {c: {p.id: p for p in colls[c]} for c in folders}
     tag = (f"trial{a.trial}" if a.trial else "once") if a.once else \
         f"n{a.n}{'fresh' if a.fresh else ''}{f'_skip{a.skip}' if a.skip else ''}"
-    out = ROOT / "logs" / f"agent_{a.dataset}_{tag}_{time.strftime('%Y%m%d_%H%M%S')}"
+    out = ROOT / "logs" / f"{name}_{a.dataset}_{tag}_{time.strftime('%Y%m%d_%H%M%S')}"
     client = Client(RunBudget(a.max_usd), out / "calls.jsonl")
 
     def one(q):
@@ -185,7 +188,7 @@ def main() -> int:
     print(f"list cost per question ${system / len(done):.4f}   spent ${client.budget.spent:.4f} of ${a.max_usd}")
     print("saved to", out.relative_to(ROOT))
     if a.once and len(done) == len(recs):
-        record_once(a.dataset, "agent", out, {"questions": len(done), "correct": sum(r["correct"] for r in done)})
+        record_once(a.dataset, name, out, {"questions": len(done), "correct": sum(r["correct"] for r in done)})
     return 0 if len(done) == len(recs) else 1
 
 

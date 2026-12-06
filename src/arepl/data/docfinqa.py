@@ -1,4 +1,5 @@
-"""DocFinQA validation split (kensho/DocFinQA, dev.json, 780 questions).
+"""DocFinQA validation split (kensho/DocFinQA, dev.json, 780 questions) and test split
+(test.json, 922 questions, a one-time set added 2026-12-05; built the same way).
 
 Each question comes with one full financial report (Markdown-like text: "# " headings,
 "| ... |" tables, tabs in place of spaces). Each distinct report becomes its own small
@@ -25,7 +26,8 @@ from ..eval.numeric import parse_number
 from .schema import Passage, Question, collection_stats, normalize_answer
 from .sources import fetch
 
-EXPECTED = 780
+# dataset -> (raw file, expected questions, question-ID tag)
+SPLITS = {"docfinqa_val": ("dev.json", 780, "dev"), "docfinqa_test": ("test.json", 922, "test")}
 TARGET_MAX, TABLE_MAX, SPLIT_AT, MIN_KEEP = 300, 600, 250, 50
 
 
@@ -95,39 +97,40 @@ def chunk_report(text: str) -> list[tuple[str, str]]:
     return chunks
 
 
-def build():
-    path = fetch("kensho/DocFinQA", "dev.json")
+def build(name: str = "docfinqa_val"):
+    filename, expected, tag = SPLITS[name]
+    path = fetch("kensho/DocFinQA", filename)
     passages, questions, seen = [], [], set()
     unparseable, nonnumeric = [], 0
     with open(path, "rb") as f:
         for i, s in enumerate(ijson.items(f, "item")):
             ctx = s["Context"]
             doc = hashlib.sha256(ctx.encode("utf-8")).hexdigest()[:12]
-            coll = f"docfinqa_val/{doc}"
+            coll = f"{name}/{doc}"
             if doc not in seen:
                 seen.add(doc)
                 for j, (title, text) in enumerate(chunk_report(ctx)):
                     passages.append(Passage(id=f"p{j:06d}", title=title, text=text,
-                                            collection=coll, source=f"dev.json[{i}]"))
+                                            collection=coll, source=f"{filename}[{i}]"))
             ans = str(s["Answer"]).strip()
             if normalize_answer(ans) in ("yes", "no"):
                 nonnumeric += 1
             elif parse_number(ans) is None:
                 unparseable.append(ans)
             questions.append(Question(
-                id=f"docfinqa_dev_{i:04d}", question=s["Question"], gold_answers=[ans],
+                id=f"docfinqa_{tag}_{i:04d}", question=s["Question"], gold_answers=[ans],
                 answer_type="number", collection=coll, gold_passages=[],
                 meta={"doc": doc, "has_program": bool(s.get("Program"))}))
-    if len(questions) != EXPECTED:
-        raise RuntimeError(f"docfinqa_val: expected {EXPECTED} questions, got {len(questions)}")
+    if len(questions) != expected:
+        raise RuntimeError(f"{name}: expected {expected} questions, got {len(questions)}")
 
     per_doc = {}
     for p in passages:
         per_doc.setdefault(p.collection, []).append(p)
     sizes = sorted(collection_stats(v)["pages_est"] for v in per_doc.values())
     report = {
-        "dataset": "docfinqa_val", "source": "kensho/DocFinQA dev.json",
-        "questions": len(questions), "expected_questions": EXPECTED,
+        "dataset": name, "source": f"kensho/DocFinQA {filename}",
+        "questions": len(questions), "expected_questions": expected,
         "reports": len(per_doc),
         "report_pages_est": {"min": sizes[0], "median": sizes[len(sizes) // 2], "max": sizes[-1]},
         "chunks_total": len(passages), "all_chunks": collection_stats(passages),

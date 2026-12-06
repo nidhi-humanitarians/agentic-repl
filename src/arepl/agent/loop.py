@@ -31,6 +31,7 @@ class AgentConfig:
     max_same_code: int = 3
     temperature: float = 0
     attempt: int = 0                     # a different number gives an independent run
+    version: int = 1                     # 2 adds guidance for number questions only; 1 is the sealed system
 
 
 def first_block(text: str) -> tuple[str | None, str, bool]:
@@ -70,7 +71,9 @@ def run_question(client: Client, q: Question, passages: dict[str, Passage], inde
     support = SupportCheck(client, q.question, q.id, passages, budget, cfg.attempt)
     box = Toolbox(client, q.id, q.answer_type, set(passages), budget, support_check=support,
                   attempt=cfg.attempt)
-    messages = [{"role": "system", "content": prompts.SYSTEM},
+    numeric_v2 = cfg.version >= 2 and q.answer_type == "number"
+    system = prompts.SYSTEM + (prompts.NUMBER_GUIDE if numeric_v2 else "")
+    messages = [{"role": "system", "content": system},
                 {"role": "user", "content": f"Question: {q.question}\n{FORMATS[q.answer_type]}\n\n[Step 1/{cfg.max_steps}]"}]
     steps: list[dict] = []
     stop, error, warned, seen, session = "", "", False, Counter(), None
@@ -113,6 +116,8 @@ def run_question(client: Client, q: Question, passages: dict[str, Passage], inde
             note = f"\n\n[Step {n + 1}/{cfg.max_steps}]"
             if n + 1 == cfg.max_steps:
                 note += prompts.LAST_STEP
+            elif numeric_v2 and n + 1 == cfg.max_steps // 2 + 1:
+                note += prompts.NUMBER_COMMIT
             if budget.warn and not warned:
                 warned, note = True, note + prompts.BUDGET_WARNING
             messages += [{"role": "assistant", "content": kept}, {"role": "user", "content": observation + note}]
