@@ -169,6 +169,18 @@ held-out half, and the held-out and test scores (75.0% and 74.5%) agree.
   answers; the validation question was never used.
 - **Cost** is list price at the Particle standard tier, read on the date recorded in `src/arepl/llm/client.py`.
 
+## Demo
+
+```bash
+.venv/Scripts/streamlit run scripts/demo_app.py      # then open http://localhost:8501
+```
+
+Watch the frozen agent answer a question step by step, with each step described in plain words and the
+cited sources shown with the confirmed evidence highlighted. Example questions are validation questions
+already run, so they replay from the saved responses (instant and free; this needs the original `cache/`
+folder). A typed question is answered live over the MuSiQue tuning collection, at about one cent each.
+The page accepts connections from this computer only (`.streamlit/config.toml`).
+
 ## Reproducing the runs
 
 ```bash
