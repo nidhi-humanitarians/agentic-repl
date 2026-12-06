@@ -2,6 +2,8 @@
 
 *Research plan, version 5, 2026-11-23. Replaces version 4 (kept as `RESEARCH_PLAN_v4.md`).*
 
+*Status 2026-12-06: phase 1 finished. Results and the departures from this plan are in §16; full tables are in README.md.*
+
 *Changes since version 4:*
 - *Phase 1 only. Training the smaller model is now future work.*
 - *DeepSeek through the Particle router runs every system. GLM-5.3 Flash grades short answers (§7.1) and is the cross-model check. Nothing is paid for, subject to the Particle credit check (§14).*
@@ -536,7 +538,7 @@ Check GitHub and arXiv for clashes before choosing.
 - [x] Fact-by-fact check and final-answer check, rerun on the same 20. *2026-11-23: 17 correct (unchanged, same answers), 12 submitted (was 15), 8 out of steps (was 5), mean tokens 27,375 (was 22,658), $0.0054 per question at list price (was $0.0034), about $11.50 per test pass. 7 submissions were rejected: 2 were repaired (one by finding the missing Wizard of Oz passage), 5 never passed and used every step. 14 marked passed, one of them an "I don't know", which skips the support check: report it separately.*
 - [x] Two simple systems on the same 20 (`scripts/run_simple.py`). *2026-11-23: memory 7 correct, 852 tokens, $0.0008 per question; top 10 keyword results in one call 13 correct, 5 correct and supported, 1,736 tokens, $0.0008; agent 17 correct, 12 correct and supported, 27,375 tokens, $0.0054. On the 13 questions memory got wrong: retrieval 6, agent 10. The agent was tuned while looking at these 20 and the simple systems were not, so the comparison favors the agent; repeat on unseen tuning questions. Keyword retrieval is not the embedding baseline.*
 - [x] Version B and the two simple systems on 200 tuning questions not used before (91 two-step, 78 three-step, 31 four-step; `--fresh`). *2026-11-23. Judged correct: memory 108, keyword retrieval 133, agent 146. Agent minus retrieval +6.5 points, 95% bootstrap interval 0.5 to 12.5 (treats questions as independent; many share the same final fact, so the true interval is wider). Agent right and retrieval wrong 26, the reverse 13. By steps (memory / retrieval / agent): two 48/67/69, three 38/43/53, four 22/23/24. On the 92 that memory got wrong: 31 / 47 (retrieval / agent). Exact match 74 / 100 / 105. Correct and supported: retrieval 25, agent 101 (the agent can retry after a rejection, retrieval cannot). Agent: 115 submitted (101 correct), 85 out of steps (45 correct, 70% of tokens), mean 34,110 tokens, $0.0071 per question; retrieval 1,863 tokens, $0.0009. 35% of tokens come after step 10, but 26 submissions (22 correct) also came after step 10, so a limit of 10 would cost submissions. 100 questions had a rejection; 21 of them ended supported. Support check is 35% of cost. Judge looks lenient on a few (for example 1720 for mid-18th century); hand-label check still pending.*
-- [ ] Embedding retrieval. *Built 2026-11-23, waiting for vectors: `src/arepl/index/dense.py`, `src/arepl/baselines/`, `notebooks/embed_nvembed.py` (Kaggle, two T4 GPUs, not yet run), `scripts/export_for_embedding.py`, `scripts/run_embedding.py`. Model NV-Embed-v2 (license CC BY-NC 4.0, research use), pinned revision, instruction and 2,048 length from HippoRAG's code; float16 (HippoRAG: auto). HippoRAG's answering prompt is vendored unchanged (MIT, commit d5c8329). One difference: 8,000 output tokens instead of 2,048, because DeepSeek's reasoning counts toward it. Particle lists no embedding model.*
+- [ ] Embedding retrieval, **not run** (replaced by IRCoT with BM25, §16). *Built 2026-11-23, waiting for vectors: `src/arepl/index/dense.py`, `src/arepl/baselines/`, `notebooks/embed_nvembed.py` (Kaggle, two T4 GPUs, not yet run), `scripts/export_for_embedding.py`, `scripts/run_embedding.py`. Model NV-Embed-v2 (license CC BY-NC 4.0, research use), pinned revision, instruction and 2,048 length from HippoRAG's code; float16 (HippoRAG: auto). HippoRAG's answering prompt is vendored unchanged (MIT, commit d5c8329). One difference: 8,000 output tokens instead of 2,048, because DeepSeek's reasoning counts toward it. Particle lists no embedding model.*
 - [x] Change 3: prompt asks for several independent lookups per block, with a loop as its example. *Made 2026-11-23 (prompt only). *Run on the same 200, 2026-11-23: 150 correct (was 146; interval of the difference -1.5 to +5.5 points), 108 correct and supported (101; -1 to +8), 66 out of steps (85), submitted 134 of which 112 correct (115, 101), all gold passages listed 177 (163), citation recall 0.81 (0.76), mean tokens 49,383 (34,110), $0.0099 per question ($0.0071). Steps with more than one lookup 1,237 of 2,000 (51 of 2,156); output per step 3,197 characters (1,013), cut off at 3,000 in 932 steps. By the rule fixed beforehand (clear gain in accuracy or support, or clear token drop) it is not kept as it stands. Decision pending*. The step limit stays at 15; the 10-step comparison is dropped at the user's request. Baseline to compare with: the 200-question version B run (146 correct, 101 supported, 85 out of steps, 34,110 tokens).*
 - [x] Change 4 (on top of change 3): `read()` result works like text and like a passage; re, json and math pre-loaded; `show()` prints a 400-character excerpt chosen by the search words and does not repeat parts already seen. *Same 200, 2026-11-23 (already used for tuning, so not evidence of generalization): 154 correct (change 3: 150, interval of the difference -2 to +6 points; version B: 146, 0 to +8), 115 correct and supported (108, -1 to +8; version B 101, +2.5 to +12), exact match 117 (108), F1 0.694, 55 out of steps (66), all gold passages listed 175 (170), mean tokens 44,245 (49,383, interval -8,148 to -2,171; version B 34,110), $0.0088 per question ($0.0099; version B $0.0071). Earlier steps listed all gold: 177 counted the uncut output; 170 and 175 here count what the model saw. 57 steps failed, almost all from passage IDs written without quotes; fixed afterwards (IDs are now defined names), not rerun.*
 - [x] Change 5 (rejections list matching passages already found; one evidence rejection instead of two; the rejected answer is kept when steps run out), tried and **not kept**. *Same 200, 2026-11-23, with the unquoted-ID fix: 153 correct (change 4: 154), 108 correct and supported (115; difference -3.5 points, interval -7 to -0.5), 37 out of steps (55), mean tokens 39,513 (44,245), $0.0080 (0.0088). The rule fixed beforehand needed the supported count not to clearly fall, so it was reverted. The three parts and the unquoted-ID fix ran together and were not tested separately. Diff: logs/rejection_changes_not_kept.patch.*
@@ -545,7 +547,7 @@ Check GitHub and arXiv for clashes before choosing.
 - [x] **Confirmation on 200 untouched tuning questions** (frozen agent, `--fresh --skip 200`; no overlap with any earlier run; 110 two-step, 49 three-step, 41 four-step), 2026-12-03. Judged correct: agent 147, keyword retrieval 122, memory 86. Agent minus retrieval +12.5 points (95% bootstrap interval 7 to 18.5); agent right and retrieval wrong 31, the reverse 6. Correct and supported: agent 107, retrieval 33 (+37 points, 30.5 to 44). Exact match 112 / 94 / 57; F1 0.679 / 0.584 / 0.406. By steps (memory / retrieval / agent): two 46/75/83 of 110, three 24/31/38 of 49, four 16/16/26 of 41. Agent: 134 submitted, 66 out of steps, mean 45,896 tokens (median 35,165), $0.0092 per question; retrieval 2,027 tokens, $0.0011; memory $0.0007. Answers that passed the citation check: 107 of 132 correct (81%); the rest: 40 of 68 (59%). Four retrieval questions first stopped at the run's cost limit and were finished from the cache in a second run. Spent $2.36.
 - [ ] (dropped: the 10-step version C) 200-question comparison (tuning questions, these 20 left out): A no stopping line, 15 steps; B stopping line, 15; C stopping line, 10. Rule fixed beforehand: keep a change if tokens drop clearly and accuracy and citation recall each fall by no more than 2 points; for C, 3- and 4-step questions must not clearly get worse. Also report the supported share. No termination tuning after this.
 - [ ] Some gold answers look ambiguous or wrong (seen: a question with several valid counties, a Mustang prototype year, a person's birthplace not stated in any gold passage). Report scores as they are; do not edit gold answers.
-- [ ] Judge hand-label check (needs agent and embedding-retrieval answers, so week 2).
+- [x] Judge hand-label check. *Done: 116 judge decisions labelled without the system shown; agreement 109 of 116 (94%), below the 95% bar set in §7.1 by one decision. Wrongly accepted: agent 3 of 35, retrieval 2 of 28, memory 2 of 29, so the leniency is about equal across systems. Kept as the main measure, with exact match and F1 reported alongside.*
 - [ ] Literature search for RLM + retrieval / citation work; read the NeurIPS 2026 critique in full.
 - [ ] Whether the official RLM code can be pointed at Particle (only if the official RLM is wanted later).
 
@@ -583,3 +585,59 @@ Check GitHub and arXiv for clashes before choosing.
   - Search-R1 (2503.09516)
   - QwenLong-L1 (2505.17667)
   - MemAgent (2507.02259)
+
+---
+
+## 16. Results and departures from the plan (2026-12-06)
+
+All test numbers below are from one run per system, recorded in `logs/once_runs.json`. Every system used
+DeepSeek V4.1 Flash, the same BM25 index and the same grading. Intervals are paired 95% bootstrap intervals;
+p-values are exact two-sided McNemar tests.
+
+### 16.1 Results
+
+| Set | Agent | IRCoT | Retrieval | Memory | Agent minus best other system |
+|---|---|---|---|---|---|
+| MuSiQue test (1,000) | 74.5% | 66.0% | 56.2% | 44.2% | +8.5 over IRCoT (5.8 to 11.2), p = 1e-9 |
+| MuSiQue test, clean subset (558) | 59.7% | 48.2% | 31.2% | — | +11.5 over IRCoT (7.3 to 15.6) |
+| HotpotQA test (1,000) | 91.5% | — | 87.8% | 70.8% | +3.7 (2.1 to 5.3), p = 1e-5 |
+| HotpotQA test, clean subset (292) | 75.0% | — | 66.1% | — | +8.9 (4.1 to 13.7) |
+| LV-Eval test (124) | 13.7% | — | 12.1% | 4.0% | +1.6 (−2.4 to 5.6), p = 0.69, no difference |
+| MuSiQue held-out validation (700) | 75.0% | — | 56.6% | 43.3% | +18.4 (14.9 to 22.0) |
+| DocFinQA test (922), version 1 | 58.9% | — | 58.5% | 2.8% | +0.4 (−1.7 to 2.6), p = 0.77, no difference |
+| DocFinQA test (922), version 2 | 62.1% | — | 58.5% | 2.8% | +3.7 (1.5 to 5.9); +3.3 over version 1 (1.4 to 5.1) |
+
+- **Citations (MuSiQue test):** correct and supported answers: agent 547, IRCoT 326, retrieval 137. Citation recall /
+  precision against the gold passages: 0.79 / 0.84, 0.61 / 0.78, 0.46 / 0.75.
+- **By number of steps (MuSiQue test, retrieval / IRCoT / agent):** two-step 328 / 382 / 405 of 518; three-step
+  175 / 203 / 244 of 316; four-step 59 / 75 / 96 of 166.
+- **Cost per question at list price:** agent $0.0092 on MuSiQue, IRCoT $0.0031, retrieval $0.0011.
+- **Overfitting check:** 73.5% on 200 untouched tuning questions after freezing, 75.0% on the held-out half, 74.5% on
+  the MuSiQue test. No sign of overfitting to the tuning half.
+- **Goal 1 (§1)** is met against BM25 retrieval and IRCoT, not against embedding retrieval, which was not run.
+  **Goal 3** is met in part: every submitted answer must pass the citation check, but an answer given when the agent runs out of steps (322 of 1,000 on MuSiQue) is graded without passing it; correct and supported answers are reported separately. **Goal 2** (token savings against full context)
+  was not measured as a figure. **Goal 4** holds for version 1; version 2 is a separate prompt for number questions.
+
+### 16.2 Departures from the plan
+
+1. **Embedding retrieval (§6, comparison 3) was not run.** IRCoT (Trivedi and others, 2023) with BM25 was run
+   instead, as the stronger same-model multi-step baseline: 5 passages per step, at most 15 passages and 8
+   reasoning sentences, then the retrieval answer prompt. Implementation: `scripts/run_ircot.py`.
+2. **The RLM-style ablation, the second seed and the GLM cross-model check (§6, §7, §8 rule 10) were not run.**
+3. **The DocFinQA guard rule (§8 rule 4) was not applied while tuning version 1**, which was tuned on MuSiQue
+   only. DocFinQA was first run after the MuSiQue test: version 1 matched retrieval on 50 validation questions.
+4. **Version 2 for number questions.** An audit of version 1's wrong DocFinQA validation answers found that it
+   searched for the question's wording instead of the table items and ran out of steps. Version 2 adds a short
+   general guide for number questions (no list of term definitions) and a reminder at half the step limit; the step
+   limit stays at 15. Tuned on DocFinQA validation questions 51 to 100, confirmed on 101 to 300 (115 against 105
+   correct, +5.0, 1.5 to 9.0, p = 0.021), then run once on the test split. Version 1 remains the frozen agent and
+   the default; version 2 was not run on MuSiQue.
+5. **The DocFinQA test split (§5.3, optional) was added** as a sealed set after the three main tests. One generic
+   question text appears in both DocFinQA splits, about different reports with different answers; the leak check now
+   compares question text with the gold answer and reports this case as a note.
+6. **Judge agreement was 94%,** one decision below the 95% bar in §7.1. The judge was kept because its leniency
+   is about equal across systems and exact match and F1 give the same ordering on MuSiQue and HotpotQA.
+7. **Interrupted runs.** A network outage stopped the held-out agent run and one retrieval run hit its spending cap;
+   both were finished by replaying saved responses. A partial held-out score and a few held-out question texts were
+   seen on the console; the agent was not changed afterwards.
+8. **The demo (§9) and a name (§13) are not done.**

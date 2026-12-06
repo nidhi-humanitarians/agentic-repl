@@ -127,8 +127,8 @@ Every system does badly. The set is small, uses deliberately misleading look-ali
 ### MuSiQue held-out validation (700 questions, an overfitting check)
 
 Run once, after freezing and before any test set. Agent 525 (75.0%), retrieval 396 (56.6%), memory 303 (43.3%).
-The agent scored 77% on 200 tuning questions, so the drop is small, and the held-out and test scores (75.0% and
-74.5%) agree.
+On 200 untouched tuning questions run just after freezing, the agent scored 73.5%, so there is no drop on the
+held-out half, and the held-out and test scores (75.0% and 74.5%) agree.
 
 ### DocFinQA (financial annual reports, numeric answers)
 
